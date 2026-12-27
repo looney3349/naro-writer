@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>なろライター</title>
+<meta name="claude:search" content="Web小説を書くためのオフライン優先エディタ。作品と話を作り、前書き・本文・後書きを書くと端末内に自動保存される。ルビと傍点の入力、人物メモの参照、過去の版への復元、投稿前チェック、なろう向けコピー、バックアップができる。生成りと深緑の静かな画面。">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<meta name="theme-color" content="#305c48">
+<style>
+/* 配色はFigma試作の「生成り × 深緑」 */
+:root{color-scheme:light dark;--bg:light-dark(#f1f4ec,#141a16);--panel:light-dark(#fbfcf7,#1b231e);--paper:light-dark(#fff,#202923);--ink:light-dark(#22302a,#e4e9e0);--sub:light-dark(#5b6a61,#a3b0a7);--line:light-dark(#dde3d8,#334038);--soft:light-dark(#e5ece3,#2a382f);--green:light-dark(#305c48,#8cc3a5);--on:light-dark(#fff,#10201a);--warn:light-dark(#9a3b1c,#f0a283);
+--ed-font:serif;--ed-size:17px;--ed-lh:2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;overflow:hidden}
+h1,h2,h3,p{margin:0}h1,h2{font-family:"Hiragino Mincho ProN","Noto Serif JP","Yu Mincho",serif;font-weight:600;line-height:1.3}
+button,input,textarea,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--paper);cursor:pointer}
+button.main{background:var(--green);color:var(--on);border-color:var(--green);font-weight:600}
+button.danger{color:var(--warn);border-color:var(--warn)}button.flat{border-color:transparent;background:none}
+button:disabled{opacity:.45}
+button[aria-pressed=true],button[aria-selected=true]{background:var(--soft);color:var(--green);font-weight:600}
+input,textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:10px 12px}
+:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+.sub{color:var(--sub);font-size:14px}.row{display:flex;gap:8px;align-items:center}.wrap{flex-wrap:wrap}.grow{flex:1}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{height:var(--h,100dvh);display:flex;flex-direction:column}
+.view{display:none;flex:1;flex-direction:column;min-height:0}
+.view.on{display:flex}
+.top{display:flex;align-items:center;gap:4px;min-height:52px;padding:4px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+.top .backBtn+b{padding-left:8px}.top b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page{flex:1;overflow:auto;padding:24px 16px 48px}.page>*{max-width:760px;margin-inline:auto}
+#nostore{background:var(--warn);color:light-dark(#fff,#201008);padding:8px 16px;font-size:14px}
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style></head><body>
+<div id="app">
+<div id="nostore" role="alert" hidden>この画面では端末に保存できません。閉じると原稿が消えるので、書いた分は必ずコピーしてください。</div>
+
+<style>
+#home h1{font-size:32px;margin-bottom:4px}
+#works{display:grid;gap:10px;margin:14px auto 20px}
+.work{display:flex;background:var(--paper);border:1px solid var(--line);border-radius:10px;overflow:hidden;-webkit-touch-callout:none;user-select:none}.work>button{border:0;border-radius:0;background:none}.work>.open{flex:1;text-align:left;padding:16px 4px 16px 18px}.work>.more{width:52px;padding:0;display:grid;place-items:center;border-left:1px solid var(--line);color:var(--sub)}.work>.more svg{fill:currentColor;stroke:none;width:22px;height:22px}
+#newWork{width:100%;min-height:52px;margin-top:18px}
+.work strong{display:block;font:600 20px/1.4 "Hiragino Mincho ProN","Noto Serif JP","Yu Mincho",serif}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:20px}
+.box h3{font-size:16px;margin-bottom:6px}.box .row{margin-top:12px}
+</style>
+<section class="view" id="home"><div class="page">
+<h1>作品一覧</h1><p class="sub">原稿はこの端末の中だけに保存されます。</p>
+<div><button class="main" id="newWork">新しい作品を書く</button></div>
+<div id="works"></div><button id="tidy" hidden style="display:block"></button>
+<div class="box"><h3>バックアップ</h3><p class="sub" id="bkInfo"></p>
+<div class="row wrap"><button id="bkSave">すべて書き出す</button><button id="bkLoad">書き出したファイルを読み込む</button><input type="file" id="bkFile" accept=".json,application/json" hidden></div></div>
+<div class="box" id="trashBox" hidden><div class="row" style="margin:0"><h3 class="grow" style="margin:0">ごみ箱</h3><button id="emptyTrash" class="danger">空にする</button></div><p class="sub" style="margin-top:6px">入れてから30日たつと、自動で完全に削除されます。</p><div id="trash"></div></div>
+</div></section>
+
+<style>
+#cols{flex:1;display:flex;min-height:0}
+#mid{flex:1;display:flex;flex-direction:column;min-height:0}
+#tabs{display:flex;gap:2px;padding:4px 8px 0}#tabs button{border:0;border-radius:0;background:none;border-bottom:3px solid transparent;color:var(--sub)}#tabs button[aria-selected=true]{color:var(--green);border-color:var(--green)}
+#sheet{position:relative;flex:1;display:flex;flex-direction:column;min-height:0;background:var(--paper);width:100%;max-width:820px;margin:0 auto}
+#epHead{display:flex;align-items:center;border-bottom:1px solid var(--line);padding-left:8px}#epNo{flex:none;display:flex;align-items:center;gap:2px;padding:0 8px;background:var(--soft);color:var(--green);font-weight:600;font-size:14px;min-height:36px;position:relative}#epNo::after{content:"";position:absolute;inset:-5px 0}
+#toHome,.backBtn{flex:none;display:flex;align-items:center;gap:2px;padding:0 12px 0 6px;color:var(--green);font-weight:600;border-color:var(--green);white-space:nowrap}#workBtn{display:flex;align-items:center;gap:4px;padding:0 8px;text-align:left}
+#epHead{gap:4px}#epHead:has(#epTitle:focus){border-bottom-color:var(--green);box-shadow:inset 0 -1px var(--green)}#epTitle:focus{outline:none}
+#epTitle{background:none;border:0;border-radius:0;font:600 21px/1.4 "Hiragino Mincho ProN","Noto Serif JP","Yu Mincho",serif;padding:12px}
+#ta{flex:1;border:0;border-radius:0;resize:none;outline:none;padding:16px 20px 40px;font-family:var(--ed-font);font-size:var(--ed-size);line-height:var(--ed-lh);background:var(--paper);overscroll-behavior:contain}
+#chip{position:absolute;left:12px;right:12px;z-index:3;max-width:460px;border:1px solid var(--green);border-radius:12px;background:var(--panel);box-shadow:0 6px 24px #0003;overflow:auto;overscroll-behavior:contain}
+#chip button{border:0;background:none}#chipMain{display:flex;width:100%;gap:10px;align-items:center;text-align:left;padding:6px 12px 6px 14px;line-height:1.5}#chipMain strong{flex:none;color:var(--green)}#chipMain span{flex:1;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chip.open #chipMain{align-items:flex-start;flex-wrap:wrap;gap:0 10px;padding-top:10px}#chip.open strong{flex:1}#chip.open span{order:3;flex:1 0 100%;white-space:pre-line;overflow-wrap:anywhere}#chip.open .ic{transform:rotate(180deg)}#chipEdit{color:var(--green);font-size:14px;padding:0 14px}#chip:not(.open) #chipEdit{display:none}
+.kbd .top{display:none}
+#wide{position:fixed;inset:var(--h) 0 0;border:0;border-radius:0;background:var(--bg);color:var(--sub);z-index:2}
+#syms{display:flex;gap:6px;overflow-x:auto;padding:6px 8px;background:var(--panel);border-top:1px solid var(--line)}#syms button{flex:none;min-width:46px}
+#bar{display:flex;background:var(--panel);border-top:1px solid var(--line)}#tools{flex:1;display:flex;gap:4px;overflow-x:auto;padding:4px 8px}#zoom{flex:none;display:flex;padding:4px 8px 4px 6px;border-left:1px solid var(--line)}#zoom button{width:42px;padding:0;font-family:var(--ed-font)}#zoom button:first-child{font-size:14px;border-radius:8px 0 0 8px}#zoom button:last-child{font-size:21px;border-radius:0 8px 8px 0;border-left:0}#bar button{flex:none;padding:0 12px}
+#meta{margin-left:auto;align-self:center;display:grid;text-align:right;white-space:nowrap;font-size:13px;line-height:1.35;color:var(--sub);padding:0 4px}
+.kbd #tabs,.kbd #epHead{display:none}
+aside{background:var(--panel);overflow:auto;padding:16px}
+aside h3{font-size:15px;margin:0 0 8px}
+@media(min-width:1000px){#left{width:248px;border-right:1px solid var(--line)}#right{width:290px;border-left:1px solid var(--line)}.m{display:none!important}.focus aside{display:none}#sheet{margin:20px auto;border:1px solid var(--line);border-radius:6px;overflow:hidden}#sheet:has(#ta){max-width:800px}#mid{padding-inline:20px}}
+@media(max-width:999px){aside{position:absolute;z-index:5;visibility:hidden;inset:auto 0 0 0;max-height:78%;border-radius:16px 16px 0 0;transform:translateY(100%);transition:transform .2s,visibility .2s;box-shadow:0 -8px 30px #0003}.p-left #left,.p-right #right{visibility:visible;transform:none}#shade{position:absolute;inset:0;background:#0006;z-index:4;border:0;border-radius:0}.d{display:none!important}}
+#edit{position:relative}
+.ep{display:flex;border-radius:8px;margin-bottom:4px}.ep.cur{background:var(--soft)}.ep>button{border:0;background:none;text-align:left;padding:8px 10px}.ep>button:first-child{flex:1}.ep strong{display:block;line-height:1.4}
+.meter{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;margin:8px 0}.meter i{display:block;height:100%;background:var(--green)}
+#right section+section{border-top:1px solid var(--line);margin-top:18px;padding-top:18px}
+#memo{min-height:130px;font-size:16px}
+.person{display:block;width:100%;text-align:left;padding:8px 12px;margin-bottom:6px}
+</style>
+<section class="view" id="edit">
+<div class="top"><button id="toHome"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg>作品一覧</button><button id="workBtn" class="flat grow" aria-haspopup="dialog"><b id="workName"></b><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg></button><button class="flat d" id="focusBtn" aria-pressed="false">集中</button><button class="main" id="toPreview">確認</button></div>
+<div id="cols">
+<aside id="left" aria-label="話の一覧"><div class="row"><h3 class="grow">話の一覧</h3></div>
+<input id="find" type="search" placeholder="作品内を検索" aria-label="作品内を検索" autocomplete="off"><div id="eps" style="margin:12px 0"></div><button id="newEp" style="width:100%">話を追加</button><p class="sub" id="total" style="margin-top:14px"></p></aside>
+<div id="mid"><div id="tabs" role="tablist"><button role="tab" data-f="fore">前書き</button><button role="tab" data-f="body">本文</button><button role="tab" data-f="after">後書き</button><span id="meta"><span id="count"></span><span id="state" role="status"></span></span></div>
+<div id="sheet"><div id="epHead"><button id="epNo" class="flat" aria-label="話を切り替える"><span></span><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg></button><input id="epTitle" placeholder="話のタイトル" aria-label="話のタイトル" autocomplete="off"></div><textarea id="ta" aria-label="原稿" autocomplete="off" spellcheck="false"></textarea><div id="chip" hidden><button id="chipMain"><strong></strong><span></span><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg></button><button id="chipEdit">この人物を編集</button></div></div>
+<div id="syms" hidden></div>
+<div id="bar"><div id="tools"><button class="m" id="openLeft">話</button><button class="m" id="openRight">メモ</button><button data-k="ruby">ルビ</button><button data-k="dots">傍点</button><button data-k="quote">「」</button><button data-k="syms">記号</button><button data-k="undo">戻す</button><button data-k="redo">やり直す</button></div><div id="zoom" role="group" aria-label="文字の大きさ"><button data-k="small" aria-label="文字を小さくする">あ</button><button data-k="big" aria-label="文字を大きくする">あ</button></div></div></div>
+<aside id="right" aria-label="執筆サポート">
+<section><h3>この話の進み具合</h3><p id="prog"></p><div class="meter"><i id="meter"></i></div><label class="row sub">目標の文字数<input id="goal" type="number" min="0" step="100" inputmode="numeric" style="width:110px"></label></section>
+<section><h3>この話のメモ</h3><textarea id="memo" placeholder="展開や伏線など。投稿用のコピーには入りません" aria-label="この話のメモ"></textarea></section>
+<section><h3>人物</h3><div id="people"></div><button id="newChar">人物を登録</button><p class="sub" style="margin-top:8px">本文の中の名前をタップすると、口調や一人称が下に出ます。</p></section>
+<section><button id="toHistory" style="width:100%">過去の版を見る</button></section></aside>
+<button id="shade" class="m" aria-label="閉じる" hidden></button>
+</div></section>
+
+<style>
+#pvWrap{display:grid;gap:20px}@media(min-width:900px){#pvWrap{grid-template-columns:minmax(0,1fr) 300px;max-width:1120px}}
+#pv{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:32px 24px;width:100%;margin:0 auto;font-family:var(--ed-font);font-size:var(--ed-size);line-height:var(--ed-lh);overflow-wrap:anywhere;align-self:start}
+#pv.phone{max-width:390px}#pv h2{font-size:1.45em;margin-bottom:1.2em}#pv p{min-height:1em;white-space:pre-wrap}#pv .note{font-size:.88em;color:var(--sub);border-block:1px solid var(--line);padding:1em 0;margin-bottom:2em}#pv .note.a{margin:2.5em 0 0}
+rt{font-size:.5em}
+.chk{border-bottom:1px solid var(--line);padding:10px 0}.chk button{margin-top:6px}.bad{color:var(--warn);font-weight:600}
+.seg{display:flex;gap:4px;margin:6px 0 14px}.seg button{flex:1}
+</style>
+<section class="view" id="preview"><div class="top"><button class="backBtn" data-back><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg>執筆に戻る</button><b class="grow">投稿前の確認</b></div>
+<div class="page"><div id="pvWrap"><article id="pv" class="phone"></article>
+<div><div class="box" style="margin-top:0"><h3>投稿用にコピー</h3><p class="sub">なろうの入力欄ごとに分けてコピーします。</p><div class="row wrap" id="copies"></div></div>
+<div class="box"><h3>自動チェック</h3><div id="checks"></div></div>
+<div class="box"><h3>表示</h3><span class="sub">画面の幅</span><div class="seg" data-s="width"><button data-v="phone">スマホ</button><button data-v="pc">PC</button></div><span class="sub">書体</span><div class="seg" data-s="font"><button data-v="serif">明朝体</button><button data-v="sans">ゴシック体</button></div><span class="sub">文字の大きさ</span><div class="seg" data-s="size"><button data-v="15">小</button><button data-v="17">中</button><button data-v="20">大</button></div><span class="sub">行間</span><div class="seg" data-s="lh"><button data-v="1.7">標準</button><button data-v="2">ゆったり</button></div><span class="sub">キーボードを出したときの書く場所</span><div class="seg" data-s="kb"><button data-v="0.5">狭め</button><button data-v="0.565">標準</button><button data-v="0.63">広め</button></div></div></div></div></div></section>
+
+<style>#vers button{display:block;width:100%;text-align:left;margin-bottom:6px;padding:8px 14px}#verText{white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--ed-font);line-height:1.9}</style>
+<section class="view" id="history"><div class="top"><button class="backBtn" data-back><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg>執筆に戻る</button><b class="grow">過去の版</b></div><div class="page"><p class="sub">書いている間は3分おき、話を切り替えたときや画面を離れたときにも残ります。戻す前の原稿も版として残ります。</p><div id="vers" style="margin-top:16px"></div></div></section>
+
+<style>#charForm label{display:block;margin-bottom:14px}#charForm span{display:block;font-weight:600;font-size:15px}</style>
+<section class="view" id="person"><div class="top"><button class="backBtn" data-back><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg>戻る</button><b class="grow">人物の編集</b></div><div class="page"><form id="charForm"><label><span>名前</span><input id="cName" autocomplete="off"></label><label><span>別名・あだ名（「、」で区切る）</span><input id="cAlias" autocomplete="off"></label><label><span>一人称</span><input id="cFirst" autocomplete="off"></label><label><span>口調</span><input id="cTone" autocomplete="off"></label><label><span>設定メモ</span><textarea id="cNote" rows="6"></textarea></label><div class="row"><button class="main">保存する</button><button type="button" id="cDel">この人物を削除</button></div></form></div></section>
+</div>
+
+<style>
+dialog{border:0;border-radius:14px;background:var(--panel);color:var(--ink);padding:20px;width:min(92vw,460px);max-height:84vh;overflow:auto;box-shadow:0 20px 60px #0005}@media(max-width:999px){dialog{margin-top:7vh}}dialog::backdrop{background:#0006}dialog h2{font-size:21px;margin-bottom:12px}dialog .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}dialog dl{margin:0}dialog dt{color:var(--sub);font-size:14px}dialog dd{margin:0 0 10px;white-space:pre-wrap}dialog label{display:block;margin-bottom:10px}
+#toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 14px;z-index:9;display:flex;gap:10px;align-items:center;width:max-content;max-width:92vw}#toast button{background:none;border:0;text-decoration:underline;color:inherit;white-space:nowrap}
+</style>
+<button id="wide" hidden>ここを押すと画面全体で表示します</button><dialog id="dlg"></dialog><div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body></html>
